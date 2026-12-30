@@ -30,6 +30,65 @@ function textResponse(
     return new Response(text, { status });
 }
 
+// The CRC response and the event signature are the same HMAC with the same key,
+// so a CRC request could be used to sign a forged event. Events are JSON
+// objects, so accepting only these characters (no braces or quotes) prevents it.
+const CRC_TOKEN_PATTERN = /^[A-Za-z0-9+/=._~-]{1,512}$/;
+
+/**
+ * Verify a signature header against the raw request body
+ */
+function isValidSignature(
+    body: Buffer,
+    signature: string | null,
+    secret: string | undefined
+): boolean {
+    if (!signature || !secret) return false;
+    const expected = Buffer.from(
+        "sha256=" +
+            crypto.createHmac("sha256", secret).update(body).digest("base64")
+    );
+    const received = Buffer.from(signature);
+    return (
+        received.length === expected.length &&
+        crypto.timingSafeEqual(received, expected)
+    );
+}
+
+/** Safe reject reason for logs/tests: header *names* and whether secrets exist — never values or body */
+export function describeSignatureReject(req: Request): string {
+    const oauth2 = req.headers.has("x-twitter-webhooks-signature-oauth2");
+    const legacy = req.headers.has("x-twitter-webhooks-signature");
+    const hasClientSecret = Boolean(process.env.X_CLIENT_SECRET);
+    const hasConsumerSecret = Boolean(process.env.X_CONSUMER_SECRET);
+    return (
+        `headers present: oauth2=${oauth2}, legacy=${legacy}; ` +
+        `secrets configured: client=${hasClientSecret}, consumer=${hasConsumerSecret}`
+    );
+}
+
+// At most one reject detail line per minute, plus a count of suppressed repeats
+let lastSignatureRejectLogAt = 0;
+let suppressedSignatureRejects = 0;
+
+function logSignatureReject(req: Request): void {
+    const now = Date.now();
+    if (now - lastSignatureRejectLogAt < 60_000) {
+        suppressedSignatureRejects++;
+        return;
+    }
+    const suppressed = suppressedSignatureRejects;
+    suppressedSignatureRejects = 0;
+    lastSignatureRejectLogAt = now;
+    const suffix =
+        suppressed > 0
+            ? `; suppressed ${suppressed} similar log(s) in the last minute`
+            : "";
+    console.warn(
+        `[X_EVENT_POST] Rejected: missing or invalid signature (${describeSignatureReject(req)})${suffix}`
+    );
+}
+
 async function handleCrcCheck(req: Request, url: URL): Promise<Response> {
     const crcToken = url.searchParams.get("crc_token");
     console.log(
@@ -48,10 +107,20 @@ async function handleCrcCheck(req: Request, url: URL): Promise<Response> {
         );
     }
 
-    const consumerSecret = process.env.X_CONSUMER_SECRET;
-    if (!consumerSecret) {
+    if (!CRC_TOKEN_PATTERN.test(crcToken)) {
+        console.error("[X_EVENT_CRC] Error: crc_token has an invalid format.");
+        return jsonResponse(
+            400,
+            { error: "crc_token has an invalid format" },
+            req.method,
+            url.pathname
+        );
+    }
+
+    const secret = process.env.X_CLIENT_SECRET || process.env.X_CONSUMER_SECRET;
+    if (!secret) {
         console.error(
-            "[X_EVENT_CRC] Error: X_CONSUMER_SECRET is not set in environment variables."
+            "[X_EVENT_CRC] Error: Neither X_CLIENT_SECRET nor X_CONSUMER_SECRET is set in environment variables."
         );
         return jsonResponse(
             500,
@@ -62,7 +131,7 @@ async function handleCrcCheck(req: Request, url: URL): Promise<Response> {
     }
 
     try {
-        const hmac = crypto.createHmac("sha256", consumerSecret);
+        const hmac = crypto.createHmac("sha256", secret);
         hmac.update(crcToken);
         const responseToken = "sha256=" + hmac.digest("base64");
 
@@ -94,8 +163,45 @@ async function handleEventPost(
     callback: (message: any) => void | Promise<void>
 ): Promise<Response> {
     console.log(`[X_EVENT_POST] Received POST request for event data.`);
+
+    const clientSecret = process.env.X_CLIENT_SECRET;
+    const consumerSecret = process.env.X_CONSUMER_SECRET;
+    if (!clientSecret && !consumerSecret) {
+        console.error(
+            "[X_EVENT_POST] Error: Neither X_CLIENT_SECRET nor X_CONSUMER_SECRET is set in environment variables."
+        );
+        return textResponse(500, "", req.method, url.pathname);
+    }
+
+    const rawBody = Buffer.from(await req.arrayBuffer());
+    // X signs with the OAuth 2.0 client secret, the OAuth 1.0 consumer secret,
+    // or both, each in its own header
+    const isSigned =
+        isValidSignature(
+            rawBody,
+            req.headers.get("x-twitter-webhooks-signature-oauth2"),
+            clientSecret
+        ) ||
+        isValidSignature(
+            rawBody,
+            req.headers.get("x-twitter-webhooks-signature"),
+            consumerSecret
+        );
+    if (!isSigned) {
+        logSignatureReject(req);
+        return textResponse(403, "Forbidden", req.method, url.pathname);
+    }
+
     try {
-        const eventData = await req.json();
+        const eventData = JSON.parse(rawBody.toString("utf8"));
+        // Required for CRC_TOKEN_PATTERN to be a sufficient safeguard
+        if (
+            typeof eventData !== "object" ||
+            eventData === null ||
+            Array.isArray(eventData)
+        ) {
+            throw new Error("Event payload is not a JSON object");
+        }
         console.log("[X_EVENT_POST] --- Received Webhook Event ---");
         console.log(JSON.stringify(eventData, null, 2));
         console.log("[X_EVENT_POST] -----------------------------");
@@ -105,19 +211,10 @@ async function handleEventPost(
 
         return textResponse(200, "", req.method, url.pathname); // X expects 200 OK
     } catch (error) {
-        let requestBodyText = "(Could not read body)";
-        try {
-            // Try to read as text if JSON parsing failed, for logging
-            const clonedReq = req.clone();
-            requestBodyText = await clonedReq.text();
-        } catch (e) {
-            // Ignore if reading as text also fails
-        }
         console.error(
             "[X_EVENT_POST] Error processing POST request or non-JSON body:",
             error
         );
-        console.log(`[X_EVENT_POST] Body: ${requestBodyText}`);
         // Even if there's an error processing, X might expect a 200 OK
         // to prevent retries, or a specific error code if it's a malformed request.
         // For now, returning 200 as per the example's successful POST handling.

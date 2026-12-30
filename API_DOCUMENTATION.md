@@ -58,6 +58,8 @@ Authenticate a user and create a session.
     }
     ```
 
+- **429 Too Many Requests**: Too many failed attempts (see the `Retry-After` header)
+
 - **401 Unauthorized**: Invalid credentials
     ```json
     {
@@ -735,7 +737,7 @@ Handle CRC (Challenge-Response Check) validation from X API.
     }
     ```
 
-- **400 Bad Request**: Missing CRC token
+- **400 Bad Request**: Missing CRC token, or one with an invalid format
 
     ```json
     {
@@ -781,9 +783,11 @@ Receive webhook events from X API.
 
 - **200 OK**: Event received and processed (empty body)
 
+- **403 Forbidden**: Missing or invalid signature
+
 - **405 Method Not Allowed**: Invalid HTTP method
 
-**Authentication:** Not required (public endpoint)
+**Authentication:** Signed by X. The `x-twitter-webhooks-signature` header must be `sha256=` plus the base64 HMAC-SHA256 of the raw body, keyed with `X_CONSUMER_SECRET`. If `X_CLIENT_SECRET` is set, `x-twitter-webhooks-signature-oauth2` keyed with that secret is accepted too
 
 **Notes:**
 
@@ -955,14 +959,16 @@ The following environment variables are required for the API to function:
 
 ### Authentication
 
-- `DASHBOARD_USERNAME`: Username for dashboard login (default: "admin")
-- `DASHBOARD_PASSWORD`: Password for dashboard login (default: "admin")
+- `DASHBOARD_USERNAME`: Username for dashboard login (required)
+- `DASHBOARD_PASSWORD`: Password for dashboard login (required, must not be "admin")
+- `TRUST_PROXY`: Set to `true` behind Cloudflare so login rate limiting uses `CF-Connecting-IP` (default: false). Required when nginx sits behind Cloudflare without `real_ip`; do not rely on the last `X-Forwarded-For` entry or `X-Real-IP` in that topology (both are Cloudflare edge addresses)
 
 ### X (Twitter) API Credentials
 
 - `X_BEARER_TOKEN`: Bearer token for X API v2 requests
 - `X_CONSUMER_KEY`: OAuth 1.0a consumer key
 - `X_CONSUMER_SECRET`: OAuth 1.0a consumer secret
+- `X_CLIENT_SECRET`: OAuth 2.0 client secret (optional), used for CRC and event signatures when set
 - `X_ACCESS_TOKEN`: OAuth 1.0a access token
 - `X_ACCESS_TOKEN_SECRET`: OAuth 1.0a access token secret
 

@@ -9,25 +9,28 @@ const SESSION_COOKIE_NAME = "aaa_session";
 
 // Credentials from environment variables
 function getUsername(): string {
-    const username = process.env.DASHBOARD_USERNAME;
-    if (!username) {
-        console.warn(
-            "[AUTH] WARNING: DASHBOARD_USERNAME environment variable is not set. Using default username 'admin'. Please set a secure username!"
-        );
-        return "admin";
-    }
-    return username;
+    return process.env.DASHBOARD_USERNAME ?? "";
 }
 
 function getPassword(): string {
-    const password = process.env.DASHBOARD_PASSWORD;
-    if (!password) {
-        console.warn(
-            "[AUTH] WARNING: DASHBOARD_PASSWORD environment variable is not set. Using default password 'admin'. Please set a secure password!"
+    return process.env.DASHBOARD_PASSWORD ?? "";
+}
+
+/**
+ * Throws if the dashboard credentials are missing or still the old default.
+ * Called at startup so the server never runs with guessable credentials.
+ */
+export function assertCredentialsConfigured(): void {
+    if (!getUsername() || !getPassword()) {
+        throw new Error(
+            "DASHBOARD_USERNAME and DASHBOARD_PASSWORD must both be set."
         );
-        return "admin";
     }
-    return password;
+    if (getPassword() === "admin") {
+        throw new Error(
+            "DASHBOARD_PASSWORD must not be 'admin'. Please set a strong password."
+        );
+    }
 }
 
 function getApiKey(): string | null {

@@ -54,12 +54,16 @@ cd account-activity-dashboard-enterprise
     X_ACCESS_TOKEN_SECRET="YOUR_ACCESS_TOKEN_SECRET"
     X_BEARER_TOKEN="YOUR_BEARER_TOKEN"
 
-    # Dashboard Authentication (optional but recommended)
+    # Dashboard Authentication (required)
     DASHBOARD_USERNAME="your_username"
     DASHBOARD_PASSWORD="your_secure_password"
     ```
 
-**Note:** If `DASHBOARD_USERNAME` or `DASHBOARD_PASSWORD` are not set, both default to `admin`. For security, always set strong credentials in production.
+**Note:** The server refuses to start if `DASHBOARD_USERNAME` or `DASHBOARD_PASSWORD` is not set, or if the password is `admin`.
+
+Failed logins are rate limited per client IP (10 failures / 15 minutes). There is no global login lockout — a distributed guess storm must not block the real admin.
+
+If the app runs behind Cloudflare, set `TRUST_PROXY=true` so rate limiting uses `CF-Connecting-IP`. Production (Cloudflare → nginx without `real_ip`) must not use the last `X-Forwarded-For` hop or `X-Real-IP`: both are Cloudflare edge addresses, so unrelated clients would share one limit. Trust assumption: the origin should only be reachable through Cloudflare; otherwise `CF-Connecting-IP` can be forged.
 
 ### 4. Install Dependencies
 
@@ -93,7 +97,7 @@ Open your web browser and navigate to:
 
 [http://localhost:3000](http://localhost:3000)
 
-You will be redirected to the login page. Enter your dashboard credentials (set via `DASHBOARD_USERNAME` and `DASHBOARD_PASSWORD` in `.env`, or both default to `admin` if not set) to access the dashboard.
+You will be redirected to the login page. Enter your dashboard credentials (set via `DASHBOARD_USERNAME` and `DASHBOARD_PASSWORD` in `.env`) to access the dashboard.
 
 After successful authentication, you will see the Account Activity Dashboard interface. Your session will remain active for 24 hours.
 
@@ -133,6 +137,8 @@ For production deployment, you can use Docker with nginx as a reverse proxy.
     cp env.template .env
     # Edit .env with your credentials
     ```
+
+    `docker-compose.yml` passes this file to the container at runtime. It is not copied into the image, so with plain `docker run` add `--env-file .env` (Docker keeps quotes as part of the value there, so remove them from the file first).
 
 2.  **Build and run**:
 

@@ -84,25 +84,25 @@ function renderSubscriptionCards(webhookId, subscriptionsArray) {
         const contentDiv = document.createElement("div");
         let userDetailsHtml;
         if (subscription.error) {
-            userDetailsHtml = `<p style="color:red;"><em>Error loading details for User ID ${subscription.id}: ${subscription.message || subscription.details || "Unknown error"}</em></p>`;
+            userDetailsHtml = `<p style="color:red;"><em>Error loading details for User ID ${escapeHtml(subscription.id)}: ${escapeHtml(subscription.message || subscription.details || "Unknown error")}</em></p>`;
         } else {
             const profileUrl = subscription.username
                 ? `https://x.com/${subscription.username}`
                 : "#";
             const avatarHtml = subscription.profile_image_url
-                ? `<img src="${subscription.profile_image_url.replace("_normal", "_bigger")}" alt="Avatar" class="avatar-img">`
+                ? `<img src="${escapeHtml(subscription.profile_image_url.replace("_normal", "_bigger"))}" alt="Avatar" class="avatar-img">`
                 : '<div class="avatar-placeholder"></div>';
 
             userDetailsHtml = `
                 <div class="user-card-layout">
                     <div class="user-avatar-container">
-                        <a href="${profileUrl}" target="_blank" rel="noopener noreferrer" title="View profile on X">
+                        <a href="${escapeHtml(profileUrl)}" target="_blank" rel="noopener noreferrer" title="View profile on X">
                             ${avatarHtml}
                         </a>
                     </div>
                     <div class="user-info-container">
-                        <p class="user-handle">${subscription.username || "N/A"}</p>
-                        <p class="user-id-subtext">ID: ${subscription.id}</p>
+                        <p class="user-handle">${escapeHtml(subscription.username || "N/A")}</p>
+                        <p class="user-id-subtext">ID: ${escapeHtml(subscription.id)}</p>
                     </div>
                 </div>
             `;
@@ -187,7 +187,7 @@ async function fetchAndDisplaySubscriptions(webhookId, forceRefresh = false) {
             "[SubHandler] Failed to fetch or display subscriptions:",
             err
         );
-        container.innerHTML = `<p style="color: red;">Error loading subscriptions: ${err.message}</p>`;
+        container.innerHTML = `<p style="color: red;">Error loading subscriptions: ${escapeHtml(err.message)}</p>`;
         delete cachedUserSubscriptions[webhookId]; // Invalidate cache for this webhook on error
     }
 }

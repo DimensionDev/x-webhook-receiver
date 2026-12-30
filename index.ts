@@ -14,7 +14,17 @@ import {
     checkAuthentication,
 } from "./src/routes/loginRoutes"; // Import login routes
 import { persistMessage } from "./src/db/messageStore"; // Import message persistence
+import { assertCredentialsConfigured } from "./src/auth/authMiddleware";
+import { getClientAddress } from "./src/auth/loginRateLimiter";
 import path from "node:path"; // For path joining
+
+// Refuse to start with missing or default dashboard credentials
+try {
+    assertCredentialsConfigured();
+} catch (error) {
+    console.error(`[AUTH] ${(error as Error).message} Refusing to start.`);
+    process.exit(1);
+}
 
 // Detect if running from dist directory and adjust project root accordingly
 const currentDir = import.meta.dir;
@@ -56,7 +66,11 @@ serve({
         console.log(`[REQUEST] ${req.method} ${url.pathname}`);
 
         // Handle auth routes first (login/logout) - these don't require authentication
-        const authResponse = await handleAuthRoutes(req, url);
+        const authResponse = await handleAuthRoutes(
+            req,
+            url,
+            getClientAddress(req, server.requestIP(req)?.address)
+        );
         if (authResponse) {
             return authResponse;
         }
@@ -135,6 +149,7 @@ serve({
         );
         return new Response("Not Found", { status: 404 });
     },
+    maxRequestBodySize: 5 * 1024 * 1024, // Bun's default is 128 MB
     port: process.env.PORT ? parseInt(process.env.PORT) : 3000,
     hostname: "0.0.0.0", // Bind to all interfaces to allow Docker networking
     development: process.env.NODE_ENV !== "production",

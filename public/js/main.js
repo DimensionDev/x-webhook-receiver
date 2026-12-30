@@ -1,3 +1,14 @@
+// Escape text for use in HTML content and quoted attributes.
+// Also used by subscriptionHandler.js and liveEventsHandler.js.
+function escapeHtml(value) {
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
 let currentOpenTab = "webhooks"; // Default tab
 let lastSelectedWebhookIdForSubscriptions = null; // Store the last selected webhook ID
 let cachedWebhooksData = null; // For client-side caching of webhooks
@@ -196,17 +207,23 @@ function renderWebhooksList(webhooksArray) {
             const isValid = webhook.valid ? "Yes" : "No";
             listItem.innerHTML = `
                 <div class="webhook-card-content">
-                    <p><strong>ID:</strong> <span class="code-block-value">${webhook.id}</span></p>
-                    <p><strong>URL:</strong> <span class="code-block-value"><a href="${webhook.url}" target="_blank">${webhook.url}</a></span></p>
+                    <p><strong>ID:</strong> <span class="code-block-value">${escapeHtml(webhook.id)}</span></p>
+                    <p><strong>URL:</strong> <span class="code-block-value"><a href="${escapeHtml(webhook.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(webhook.url)}</a></span></p>
                     <p><strong>Created At:</strong> <span class="code-block-value">${createdAt}</span></p>
                     <p><strong>Valid:</strong> <span class="code-block-value">${isValid}</span></p>
                 </div>
                 <div class="webhook-card-actions">
-                    <button class="replay-webhook-btn" onclick="showReplayModal('${webhook.id}')" aria-label="Replay Events" title="Create Replay Job"><img src="/public/img/icons/replay-icon.svg" alt="Replay"></button>
-                    <button class="validate-webhook-btn" onclick="showValidateWebhookModal('${webhook.id}')" aria-label="Validate Webhook" title="Validate CRC Check"><img src="/public/img/icons/validate-icon.svg" alt="Validate"></button>
-                    <button class="delete-webhook-btn" onclick="confirmDeleteWebhook('${webhook.id}', '${webhook.url}')" aria-label="Delete Webhook" title="Delete Webhook"><img src="/public/img/icons/delete-icon.svg" alt="Delete"></button>
+                    <button class="replay-webhook-btn" aria-label="Replay Events" title="Create Replay Job"><img src="/public/img/icons/replay-icon.svg" alt="Replay"></button>
+                    <button class="validate-webhook-btn" aria-label="Validate Webhook" title="Validate CRC Check"><img src="/public/img/icons/validate-icon.svg" alt="Validate"></button>
+                    <button class="delete-webhook-btn" aria-label="Delete Webhook" title="Delete Webhook"><img src="/public/img/icons/delete-icon.svg" alt="Delete"></button>
                 </div>
             `;
+            listItem.querySelector(".replay-webhook-btn").onclick = () =>
+                showReplayModal(webhook.id);
+            listItem.querySelector(".validate-webhook-btn").onclick = () =>
+                showValidateWebhookModal(webhook.id);
+            listItem.querySelector(".delete-webhook-btn").onclick = () =>
+                confirmDeleteWebhook(webhook.id, webhook.url);
             listElement.appendChild(listItem);
         });
     } else if (webhooksArray) {
