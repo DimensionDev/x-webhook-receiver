@@ -28,6 +28,13 @@ Thumbs.db
 *.log
 logs/
 
+# SQLite / runtime data (can be tens of GB; never copy into the image)
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
 # Docker files (not needed in build context for app)
 docker-compose*.yml
 Dockerfile*

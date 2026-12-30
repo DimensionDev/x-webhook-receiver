@@ -9,3 +9,8 @@ services:
         env_file: .env
         environment:
             - PORT=3000
+        volumes:
+            # Same container path production uses (/data). Host path is local ./data
+            # so recreate/rebuild keeps SQLite. Production mounts a different host
+            # path via DimensionDev/firefly-vps-compose — do not change the /data path.
+            - ./data:/data
