@@ -16,7 +16,7 @@ export function getLoginRetryAfter(client: string, now = Date.now()): number {
     const own = failures.filter((f) => f.client === client);
 
     if (own.length >= MAX_FAILURES_PER_CLIENT) {
-        const blockedBy = own[own.length - MAX_FAILURES_PER_CLIENT];
+        const blockedBy = own[own.length - MAX_FAILURES_PER_CLIENT]!;
         return Math.ceil((blockedBy.at + WINDOW_MS - now) / 1000);
     }
     return 0;
