@@ -61,7 +61,9 @@ cd account-activity-dashboard-enterprise
 
 **Note:** The server refuses to start if `DASHBOARD_USERNAME` or `DASHBOARD_PASSWORD` is not set, or if the password is `admin`.
 
-Failed logins are rate limited per client IP. If the app runs behind a reverse proxy that sets `X-Forwarded-For`, set `TRUST_PROXY=true`; otherwise all users share the proxy's limit.
+Failed logins are rate limited per client IP (10 failures / 15 minutes). There is no global login lockout — a distributed guess storm must not block the real admin.
+
+If the app runs behind Cloudflare, set `TRUST_PROXY=true` so rate limiting uses `CF-Connecting-IP`. Production (Cloudflare → nginx without `real_ip`) must not use the last `X-Forwarded-For` hop or `X-Real-IP`: both are Cloudflare edge addresses, so unrelated clients would share one limit. Trust assumption: the origin should only be reachable through Cloudflare; otherwise `CF-Connecting-IP` can be forged.
 
 ### 4. Install Dependencies
 

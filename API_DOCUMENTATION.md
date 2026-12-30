@@ -961,7 +961,7 @@ The following environment variables are required for the API to function:
 
 - `DASHBOARD_USERNAME`: Username for dashboard login (required)
 - `DASHBOARD_PASSWORD`: Password for dashboard login (required, must not be "admin")
-- `TRUST_PROXY`: Set to `true` behind a reverse proxy that sets `X-Forwarded-For` (default: false)
+- `TRUST_PROXY`: Set to `true` behind Cloudflare so login rate limiting uses `CF-Connecting-IP` (default: false). Required when nginx sits behind Cloudflare without `real_ip`; do not rely on the last `X-Forwarded-For` entry or `X-Real-IP` in that topology (both are Cloudflare edge addresses)
 
 ### X (Twitter) API Credentials
 
