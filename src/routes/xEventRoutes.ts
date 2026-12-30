@@ -55,6 +55,40 @@ function isValidSignature(
     );
 }
 
+/** Safe reject reason for logs/tests: header *names* and whether secrets exist — never values or body */
+export function describeSignatureReject(req: Request): string {
+    const oauth2 = req.headers.has("x-twitter-webhooks-signature-oauth2");
+    const legacy = req.headers.has("x-twitter-webhooks-signature");
+    const hasClientSecret = Boolean(process.env.X_CLIENT_SECRET);
+    const hasConsumerSecret = Boolean(process.env.X_CONSUMER_SECRET);
+    return (
+        `headers present: oauth2=${oauth2}, legacy=${legacy}; ` +
+        `secrets configured: client=${hasClientSecret}, consumer=${hasConsumerSecret}`
+    );
+}
+
+// At most one reject detail line per minute, plus a count of suppressed repeats
+let lastSignatureRejectLogAt = 0;
+let suppressedSignatureRejects = 0;
+
+function logSignatureReject(req: Request): void {
+    const now = Date.now();
+    if (now - lastSignatureRejectLogAt < 60_000) {
+        suppressedSignatureRejects++;
+        return;
+    }
+    const suppressed = suppressedSignatureRejects;
+    suppressedSignatureRejects = 0;
+    lastSignatureRejectLogAt = now;
+    const suffix =
+        suppressed > 0
+            ? `; suppressed ${suppressed} similar log(s) in the last minute`
+            : "";
+    console.warn(
+        `[X_EVENT_POST] Rejected: missing or invalid signature (${describeSignatureReject(req)})${suffix}`
+    );
+}
+
 async function handleCrcCheck(req: Request, url: URL): Promise<Response> {
     const crcToken = url.searchParams.get("crc_token");
     console.log(
@@ -154,7 +188,7 @@ async function handleEventPost(
             consumerSecret
         );
     if (!isSigned) {
-        console.warn("[X_EVENT_POST] Rejected: missing or invalid signature.");
+        logSignatureReject(req);
         return textResponse(403, "Forbidden", req.method, url.pathname);
     }
 
