@@ -122,7 +122,13 @@ To receive live events from X in the dashboard when running locally, your server
 
 ## Docker Deployment
 
-For production deployment, you can use Docker with nginx as a reverse proxy.
+This repository’s `docker-compose.yml` is for local/dev use. **Production** is deployed from [DimensionDev/firefly-vps-compose](https://github.com/DimensionDev/firefly-vps-compose), which mounts the host data directory at `/data` inside the container.
+
+### Message storage
+
+Webhook events are stored in SQLite at `/data/messages.db` inside the container (the bundled build resolves the data directory to `/data`). This repo’s compose bind-mounts `./data` to `/data` so the database survives container recreate. Do not change that container path: production already depends on `/data`.
+
+`data/` is gitignored and excluded from the Docker build context (a checkout that holds a large production DB must not send it into `docker build`).
 
 ### Prerequisites
 
