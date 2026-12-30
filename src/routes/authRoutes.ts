@@ -6,6 +6,11 @@ import {
     getSessionFromRequest,
     invalidateSession,
 } from "../auth/authMiddleware";
+import {
+    clearLoginFailures,
+    getLoginRetryAfter,
+    recordLoginFailure,
+} from "../auth/loginRateLimiter";
 
 /**
  * Handle authentication routes (/api/auth/*)
@@ -13,7 +18,8 @@ import {
  */
 export async function handleAuthRoutes(
     req: Request,
-    url: URL
+    url: URL,
+    clientAddress: string
 ): Promise<Response | null> {
     // POST /api/auth/login - Handle login
     if (url.pathname === "/api/auth/login" && req.method === "POST") {
@@ -44,7 +50,27 @@ export async function handleAuthRoutes(
                 );
             }
 
+            // No await between this check and recordLoginFailure, so parallel
+            // requests can't slip past the limit
+            const retryAfter = getLoginRetryAfter(clientAddress);
+            if (retryAfter > 0) {
+                console.warn("[AUTH] Login blocked - too many failures");
+                return new Response(
+                    JSON.stringify({
+                        error: "Too many failed attempts. Please try again later.",
+                    }),
+                    {
+                        status: 429,
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Retry-After": String(retryAfter),
+                        },
+                    }
+                );
+            }
+
             if (verifyCredentials(username, password)) {
+                clearLoginFailures(clientAddress);
                 const token = createSession();
                 console.log("[AUTH] Login successful");
 
@@ -56,9 +82,10 @@ export async function handleAuthRoutes(
                     },
                 });
             } else {
+                recordLoginFailure(clientAddress);
                 console.log("[AUTH] Login failed - invalid credentials");
 
-                // Add a small delay to prevent brute force attacks
+                // Add a small delay to slow down sequential guessing
                 await new Promise((resolve) => setTimeout(resolve, 1000));
 
                 return new Response(

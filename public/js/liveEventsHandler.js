@@ -15,7 +15,34 @@ function formatXTimestamp(timestamp) {
     }
 }
 
-function createEventCard(eventData) {
+// Escape every string (and key) in an event, so that any field is safe to put
+// into the card's HTML. X already encodes &, < and > in post text, so those are
+// decoded first to avoid showing "&amp;" to the user.
+function escapeEventData(value) {
+    if (typeof value === "string") {
+        return escapeHtml(
+            value
+                .replace(/&lt;/g, "<")
+                .replace(/&gt;/g, ">")
+                .replace(/&amp;/g, "&")
+        );
+    }
+    if (Array.isArray(value)) {
+        return value.map(escapeEventData);
+    }
+    if (value && typeof value === "object") {
+        return Object.fromEntries(
+            Object.entries(value).map(([key, item]) => [
+                escapeHtml(key),
+                escapeEventData(item),
+            ])
+        );
+    }
+    return value;
+}
+
+function createEventCard(rawEventData) {
+    const eventData = escapeEventData(rawEventData);
     const card = document.createElement("div");
     card.className = "event-card";
 

@@ -28,13 +28,11 @@ COPY --from=builder /app/login.html ./login.html
 COPY --from=builder /app/index.html ./dist/index.html
 COPY --from=builder /app/login.html ./dist/login.html
 
-# Copy environment file into the image
-COPY .env .env
-
 # Set environment
 ENV NODE_ENV=production
 ENV PORT=3000
 
 EXPOSE 3000
 
-CMD ["bun", "--env-file=.env", "dist/index.js"]
+# Secrets are passed in at runtime (see env_file in docker-compose.yml)
+CMD ["bun", "dist/index.js"]
